@@ -27,4 +27,7 @@ Early development — architecture and research phase.
 
 ## License
 
-To be determined.
+Apache License 2.0
+
+See the LICENSE file for details.
+
