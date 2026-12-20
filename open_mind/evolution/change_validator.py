@@ -3,7 +3,7 @@ OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator
 Version 0.1.0
 """
-
+import ast
 import re
 from pathlib import Path
 
@@ -33,7 +33,21 @@ class ChangeValidator:
             r"api[_-]?key\s*=\s*['\"][^'\"]+['\"]",
             r"password\s*=\s*['\"][^'\"]+['\"]"
         ]
+    def validate_python_syntax(self, content):
 
+        try:
+            ast.parse(content)
+
+            return {
+                "valid": True,
+                "reason": None
+            }
+
+        except SyntaxError as error:
+            return {
+                "valid": False,
+                "reason": str(error)
+            }
     def validate_change(self, relative_path, new_content):
 
         reasons = []
@@ -74,8 +88,20 @@ class ChangeValidator:
 
         if len(new_content.encode("utf-8")) > self.max_file_size:
             reasons.append("File is too large.")
+        syntax_result = self.validate_python_syntax(
+            new_content
+        )
 
+        
+
+        if not syntax_result["valid"]:
+            reasons.append(
+                "Python syntax error: "
+                + syntax_result["reason"]
+            )
         for pattern in self.secret_patterns:
+
+            
             if re.search(pattern, new_content, re.IGNORECASE):
                 reasons.append("Possible secret or private key detected.")
                 break
