@@ -1,11 +1,11 @@
-
 """
 OPEN MIND AI - Multilingual Chat
-Version 0.3.0
+Version 0.4.0
 """
 
 from ai.core import MultilingualCore
 from ai.translator import TranslationEngine
+from ai.security import validate_message
 
 
 class ChatSession:
@@ -21,11 +21,12 @@ class ChatSession:
         self.mode = mode
 
     def send_message(self, message):
-        message = message.strip()
+        valid, result = validate_message(message)
 
-        if not message:
-            return "Iltimos, xabar yozing."
+        if not valid:
+            return result
 
+        message = result
         language = self.language_core.detect_language(message)
 
         english_message = self.translator.translate_to_english(
@@ -35,6 +36,7 @@ class ChatSession:
         self.history.append({
             "role": "user",
             "content": message,
+            "translated_content": english_message,
             "language": language
         })
 
@@ -57,4 +59,3 @@ class ChatSession:
 
     def get_history(self):
         return self.history
-        
