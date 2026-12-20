@@ -80,6 +80,20 @@ class TestChangeValidator(unittest.TestCase):
 
         self.assertFalse(result["valid"])
 
+    def test_valid_python_syntax(self):
+        result = self.validator.validate_python_syntax(
+            "print('Hello')"
+        )
+
+        self.assertTrue(result["valid"])
+
+    def test_invalid_python_syntax(self):
+        result = self.validator.validate_python_syntax(
+            "def hello("
+        )
+
+        self.assertFalse(result["valid"])
+
 
 if __name__ == "__main__":
     unittest.main()
