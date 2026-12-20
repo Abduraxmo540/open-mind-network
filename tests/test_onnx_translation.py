@@ -37,7 +37,29 @@ class TestONNXTranslation(unittest.TestCase):
         print("English to Uzbek:", result)
 
         self.assertIsInstance(result, str)
-        self.assertTrue(result.strip())
+        self.assertTrue(result.strip())   
+    def test_translation_quality_samples(self):
+        from src.onnx_translator import OnnxTranslator
+
+        translator = OnnxTranslator.from_pretrained(
+            "nickoo004/nmt-uz-76m-onnx",
+            precision="int8"
+        )
+
+        samples = [
+            "Men sun'iy intellekt yaratmoqchiman.",
+            "OPEN MIND Network mustaqil loyiha.",
+            "Kelajakda barcha tillarni qo'llab-quvvatlaymiz."
+        ]
+
+        for sentence in samples:
+            result = translator.translate(
+                sentence,
+                target="en"
+            )
+            print("UZ:", sentence)
+            print("EN:", result)
+            self.assertTrue(result.strip())
 
 
 if __name__ == "__main__":
