@@ -2,6 +2,7 @@ import unittest
 
 from ai.chat import ChatSession
 from ai.security import validate_message, check_permission
+from ai.translator import TranslationEngine
 
 
 class TestOpenMindAI(unittest.TestCase):
@@ -12,7 +13,7 @@ class TestOpenMindAI(unittest.TestCase):
         self.assertEqual(result, "Salom")
 
     def test_empty_message(self):
-        valid, result = validate_message("   ")
+        valid, result = validate_message(" ")
         self.assertFalse(valid)
 
     def test_long_message(self):
@@ -29,11 +30,9 @@ class TestOpenMindAI(unittest.TestCase):
 
     def test_allowed_action(self):
         self.assertTrue(check_permission("read_message"))
-            def test_translation_engine_exists(self):
-        from ai.translator import TranslationEngine
 
+    def test_translation_engine_exists(self):
         translator = TranslationEngine()
-
         self.assertEqual(translator.get_mode(), "offline")
         self.assertIsNone(translator.onnx_translator)
 
