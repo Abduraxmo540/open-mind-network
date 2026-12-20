@@ -1,6 +1,6 @@
 """
 OPEN MIND AI - Translation Engine
-Version 0.2.0
+Version 0.3.0
 """
 
 import json
@@ -13,6 +13,7 @@ class TranslationEngine:
     def __init__(self):
         self.mode = "offline"
         self.last_error = None
+        self.onnx_translator = None
 
         self.api_url = os.getenv(
             "OPEN_MIND_TRANSLATE_URL",
@@ -56,10 +57,33 @@ class TranslationEngine:
 
         return translated
 
+    def _translate_onnx(self, message, source, target):
+        if self.onnx_translator is None:
+            from src.onnx_translator import OnnxTranslator
+
+            self.onnx_translator = (
+                OnnxTranslator.from_pretrained(
+                    "nickoo004/nmt-uz-76m-onnx",
+                    precision="int8"
+                )
+            )
+
+        return self.onnx_translator.translate(
+            message,
+            target=target
+        )
+
     def _translate_offline(self, message, source, target):
+        if {source, target} == {"uz", "en"}:
+            return self._translate_onnx(
+                message, source, target
+            )
+
         from argostranslate import translate
 
-        return translate.translate(message, source, target)
+        return translate.translate(
+            message, source, target
+        )
 
     def _translate(self, message, source, target):
         self.last_error = None
