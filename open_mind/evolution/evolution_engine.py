@@ -1,7 +1,7 @@
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Central Evolution Engine
-Version 0.1.0
+Version 0.2.0
 """
 
 from pathlib import Path
@@ -11,6 +11,7 @@ from open_mind.evolution.error_detector import ErrorDetector
 from open_mind.evolution.self_repair import SelfRepair
 from open_mind.evolution.safe_executor import SafeExecutor
 from open_mind.evolution.rollback import RollbackManager
+from open_mind.evolution.change_validator import ChangeValidator
 
 
 class EvolutionEngine:
@@ -26,7 +27,12 @@ class EvolutionEngine:
         self.error_detector = ErrorDetector()
         self.self_repair = SelfRepair()
         self.executor = SafeExecutor()
+
         self.rollback_manager = RollbackManager(
+            self.project_root
+        )
+
+        self.change_validator = ChangeValidator(
             self.project_root
         )
 
@@ -35,16 +41,10 @@ class EvolutionEngine:
         if error is None:
             return None
 
-        self.monitor.record_event(
-            "error",
-            str(error)
-        )
-
+        self.monitor.record_event("error", str(error))
         self.error_detector.detect(error)
 
-        plan = self.self_repair.create_repair_plan(
-            error
-        )
+        plan = self.self_repair.create_repair_plan(error)
 
         self.monitor.record_event(
             "repair_plan",
@@ -52,6 +52,26 @@ class EvolutionEngine:
         )
 
         return plan
+
+    def validate_change(self, relative_path, new_content):
+
+        result = self.change_validator.validate_change(
+            relative_path,
+            new_content
+        )
+
+        status = (
+            "change_approved"
+            if result["valid"]
+            else "change_rejected"
+        )
+
+        self.monitor.record_event(
+            status,
+            str(relative_path)
+        )
+
+        return result
 
     def run_validation(self):
 
