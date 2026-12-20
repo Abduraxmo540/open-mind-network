@@ -29,6 +29,13 @@ class TestOpenMindAI(unittest.TestCase):
 
     def test_allowed_action(self):
         self.assertTrue(check_permission("read_message"))
+            def test_translation_engine_exists(self):
+        from ai.translator import TranslationEngine
+
+        translator = TranslationEngine()
+
+        self.assertEqual(translator.get_mode(), "offline")
+        self.assertIsNone(translator.onnx_translator)
 
 
 if __name__ == "__main__":
