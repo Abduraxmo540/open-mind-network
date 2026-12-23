@@ -1,7 +1,8 @@
+
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator Tests
-Version 0.1.0
+Version 0.2.0
 """
 
 import unittest
@@ -90,6 +91,48 @@ class TestChangeValidator(unittest.TestCase):
     def test_invalid_python_syntax(self):
         result = self.validator.validate_python_syntax(
             "def hello("
+        )
+
+        self.assertFalse(result["valid"])
+
+    def test_ast_allows_normal_code(self):
+        result = self.validator.validate_ast_safety(
+            "message = 'Hello'\nprint(message)"
+        )
+
+        self.assertTrue(result["valid"])
+
+    def test_ast_rejects_eval(self):
+        result = self.validator.validate_ast_safety(
+            "eval('1 + 1')"
+        )
+
+        self.assertFalse(result["valid"])
+
+    def test_ast_rejects_exec(self):
+        result = self.validator.validate_ast_safety(
+            "exec('print(1)')"
+        )
+
+        self.assertFalse(result["valid"])
+
+    def test_ast_rejects_os_import(self):
+        result = self.validator.validate_ast_safety(
+            "import os"
+        )
+
+        self.assertFalse(result["valid"])
+
+    def test_ast_rejects_subprocess_import(self):
+        result = self.validator.validate_ast_safety(
+            "import subprocess"
+        )
+
+        self.assertFalse(result["valid"])
+
+    def test_ast_rejects_system_call(self):
+        result = self.validator.validate_ast_safety(
+            "import os\nos.system('echo test')"
         )
 
         self.assertFalse(result["valid"])
