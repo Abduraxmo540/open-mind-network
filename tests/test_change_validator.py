@@ -1,8 +1,7 @@
-
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator Tests
-Version 0.3.0
+Version 0.4.0
 """
 
 import unittest
@@ -32,7 +31,6 @@ class TestChangeValidator(unittest.TestCase):
             "ai/example.py",
             "print('Hello')"
         )
-
         self.assertTrue(result["valid"])
 
     def test_reject_unsafe_path(self):
@@ -40,7 +38,6 @@ class TestChangeValidator(unittest.TestCase):
             "../outside.py",
             "print('Hello')"
         )
-
         self.assertFalse(result["valid"])
 
     def test_reject_absolute_path(self):
@@ -48,7 +45,20 @@ class TestChangeValidator(unittest.TestCase):
             "/outside/example.py",
             "print('Hello')"
         )
+        self.assertFalse(result["valid"])
 
+    def test_reject_windows_traversal_path(self):
+        result = self.validator.validate_change(
+            "ai\\..\\outside.py",
+            "print('Hello')"
+        )
+        self.assertFalse(result["valid"])
+
+    def test_reject_empty_path(self):
+        result = self.validator.validate_change(
+            "",
+            "print('Hello')"
+        )
         self.assertFalse(result["valid"])
 
     def test_reject_protected_file(self):
@@ -56,7 +66,6 @@ class TestChangeValidator(unittest.TestCase):
             "ai/security.py",
             "print('Hello')"
         )
-
         self.assertFalse(result["valid"])
 
     def test_reject_non_python_file(self):
@@ -64,7 +73,6 @@ class TestChangeValidator(unittest.TestCase):
             "ai/config.txt",
             "test"
         )
-
         self.assertFalse(result["valid"])
 
     def test_reject_disallowed_directory(self):
@@ -72,7 +80,6 @@ class TestChangeValidator(unittest.TestCase):
             "docs/example.py",
             "print('Hello')"
         )
-
         self.assertFalse(result["valid"])
 
     def test_reject_secret_pattern(self):
@@ -80,7 +87,6 @@ class TestChangeValidator(unittest.TestCase):
             "ai/example.py",
             'api_key = "secret123"'
         )
-
         self.assertFalse(result["valid"])
 
     def test_reject_large_file(self):
@@ -88,7 +94,6 @@ class TestChangeValidator(unittest.TestCase):
             "ai/example.py",
             "A" * 100001
         )
-
         self.assertFalse(result["valid"])
 
     def test_reject_non_text_content(self):
@@ -96,7 +101,6 @@ class TestChangeValidator(unittest.TestCase):
             "ai/example.py",
             None
         )
-
         self.assertFalse(result["valid"])
 
     def test_reject_non_text_path(self):
@@ -104,7 +108,6 @@ class TestChangeValidator(unittest.TestCase):
             None,
             "print('Hello')"
         )
-
         self.assertFalse(result["valid"])
 
     # PYTHON SYNTAX
@@ -113,14 +116,12 @@ class TestChangeValidator(unittest.TestCase):
         result = self.validator.validate_python_syntax(
             "print('Hello')"
         )
-
         self.assertTrue(result["valid"])
 
     def test_invalid_python_syntax(self):
         result = self.validator.validate_python_syntax(
             "def hello("
         )
-
         self.assertFalse(result["valid"])
 
     # AST SAFETY
@@ -129,7 +130,6 @@ class TestChangeValidator(unittest.TestCase):
         result = self.validator.validate_ast_safety(
             "message = 'Hello'\nprint(message)"
         )
-
         self.assertTrue(result["valid"])
 
     def test_ast_allows_normal_system_method(self):
@@ -141,49 +141,42 @@ class TestChangeValidator(unittest.TestCase):
             "example = Example()\n"
             "example.system()"
         )
-
         self.assertTrue(result["valid"])
 
     def test_ast_rejects_eval(self):
         result = self.validator.validate_ast_safety(
             "eval('1 + 1')"
         )
-
         self.assertFalse(result["valid"])
 
     def test_ast_rejects_exec(self):
         result = self.validator.validate_ast_safety(
             "exec('print(1)')"
         )
-
         self.assertFalse(result["valid"])
 
     def test_ast_rejects_os_import(self):
         result = self.validator.validate_ast_safety(
             "import os"
         )
-
         self.assertFalse(result["valid"])
 
     def test_ast_rejects_subprocess_import(self):
         result = self.validator.validate_ast_safety(
             "import subprocess"
         )
-
         self.assertFalse(result["valid"])
 
-    def test_ast_rejects_system_module_alias(self):
+    def test_ast_rejects_module_alias(self):
         result = self.validator.validate_ast_safety(
             "import os as operating_system"
         )
-
         self.assertFalse(result["valid"])
 
     def test_ast_rejects_from_os_import(self):
         result = self.validator.validate_ast_safety(
             "from os import system"
         )
-
         self.assertFalse(result["valid"])
 
     def test_ast_rejects_builtins_eval(self):
@@ -191,7 +184,6 @@ class TestChangeValidator(unittest.TestCase):
             "import builtins\n"
             "builtins.eval('1 + 1')"
         )
-
         self.assertFalse(result["valid"])
 
     def test_ast_rejects_builtins_alias(self):
@@ -199,7 +191,6 @@ class TestChangeValidator(unittest.TestCase):
             "import builtins as safe_builtins\n"
             "safe_builtins.exec('print(1)')"
         )
-
         self.assertFalse(result["valid"])
 
     def test_ast_rejects_aliased_eval(self):
@@ -207,7 +198,6 @@ class TestChangeValidator(unittest.TestCase):
             "from builtins import eval as run\n"
             "run('1 + 1')"
         )
-
         self.assertFalse(result["valid"])
 
     def test_ast_rejects_dynamic_builtins_access(self):
@@ -215,14 +205,33 @@ class TestChangeValidator(unittest.TestCase):
             "import builtins\n"
             "getattr(builtins, 'eval')('1 + 1')"
         )
+        self.assertFalse(result["valid"])
 
+    def test_ast_rejects_builtins_subscript(self):
+        result = self.validator.validate_ast_safety(
+            "__builtins__['eval']('1 + 1')"
+        )
+        self.assertFalse(result["valid"])
+
+    def test_ast_rejects_non_text_content(self):
+        result = self.validator.validate_ast_safety(None)
+        self.assertFalse(result["valid"])
+
+    def test_ast_rejects_oversized_content(self):
+        small_validator = ChangeValidator(
+            self.project_root,
+            max_file_size=100
+        )
+
+        result = small_validator.validate_ast_safety(
+            "message = 'Hello'\n" * 20
+        )
         self.assertFalse(result["valid"])
 
     def test_ast_rejects_invalid_syntax(self):
         result = self.validator.validate_ast_safety(
             "def hello("
         )
-
         self.assertFalse(result["valid"])
 
 
