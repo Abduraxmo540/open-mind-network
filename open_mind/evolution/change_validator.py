@@ -1,7 +1,7 @@
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator
-Version 0.3.0
+Version 0.4.0
 """
 
 import ast
@@ -56,7 +56,26 @@ class ChangeValidator:
             "__import__"
         }
 
+    def _check_content_size(self, content):
+
+        if not isinstance(content, str):
+            return False
+
+        try:
+            return (
+                len(content.encode("utf-8"))
+                <= self.max_file_size
+            )
+        except (UnicodeError, ValueError):
+            return False
+
     def validate_python_syntax(self, content):
+
+        if not self._check_content_size(content):
+            return {
+                "valid": False,
+                "reason": "Invalid or oversized content."
+            }
 
         try:
             ast.parse(content)
@@ -66,7 +85,14 @@ class ChangeValidator:
                 "reason": None
             }
 
-        except SyntaxError as error:
+        except (
+            SyntaxError,
+            ValueError,
+            TypeError,
+            RecursionError,
+            MemoryError
+        ) as error:
+
             return {
                 "valid": False,
                 "reason": str(error)
@@ -74,12 +100,27 @@ class ChangeValidator:
 
     def validate_ast_safety(self, content):
 
+        if not self._check_content_size(content):
+            return {
+                "valid": False,
+                "reasons": [
+                    "Invalid or oversized content."
+                ]
+            }
+
         reasons = []
 
         try:
             tree = ast.parse(content)
 
-        except SyntaxError as error:
+        except (
+            SyntaxError,
+            ValueError,
+            TypeError,
+            RecursionError,
+            MemoryError
+        ) as error:
+
             return {
                 "valid": False,
                 "reasons": [str(error)]
@@ -143,7 +184,7 @@ class ChangeValidator:
                             + function.id
                         )
 
-                elif isinstance(function, ast.Attribute):
+                if isinstance(function, ast.Attribute):
 
                     if (
                         isinstance(function.value, ast.Name)
@@ -175,6 +216,24 @@ class ChangeValidator:
                             + attribute.value
                         )
 
+            # Detect __builtins__["eval"] and similar access.
+
+            if isinstance(node, ast.Subscript):
+
+                target = node.value
+                key = node.slice
+
+                if (
+                    isinstance(target, ast.Name)
+                    and target.id == "__builtins__"
+                    and isinstance(key, ast.Constant)
+                    and key.value in self.forbidden_functions
+                ):
+                    reasons.append(
+                        "Forbidden __builtins__ access: "
+                        + key.value
+                    )
+
         return {
             "valid": len(reasons) == 0,
             "reasons": sorted(set(reasons))
@@ -196,7 +255,23 @@ class ChangeValidator:
                 "reasons": ["File path must be text."]
             }
 
-        path = Path(relative_path)
+        if not relative_path:
+            return {
+                "valid": False,
+                "reasons": ["Empty file path."]
+            }
+
+        if "\x00" in relative_path:
+            return {
+                "valid": False,
+                "reasons": ["Invalid file path."]
+            }
+
+        # Normalize Windows separators before checking traversal.
+
+        normalized_path = relative_path.replace("\\", "/")
+
+        path = Path(normalized_path)
 
         if not path.parts:
             reasons.append("Empty file path.")
@@ -210,7 +285,16 @@ class ChangeValidator:
                 "reasons": reasons
             }
 
-        target = (self.project_root / path).resolve()
+        try:
+            target = (
+                self.project_root / path
+            ).resolve()
+
+        except (OSError, ValueError, RuntimeError):
+            return {
+                "valid": False,
+                "reasons": ["Invalid file path."]
+            }
 
         if not target.is_relative_to(self.project_root):
             reasons.append("Path outside project.")
@@ -224,8 +308,14 @@ class ChangeValidator:
         if target.suffix != ".py":
             reasons.append("Only Python files are allowed.")
 
-        if len(new_content.encode("utf-8")) > self.max_file_size:
-            reasons.append("File is too large.")
+        if not self._check_content_size(new_content):
+            reasons.append("File is too large or invalid.")
+
+        if reasons:
+            return {
+                "valid": False,
+                "reasons": reasons
+            }
 
         syntax_result = self.validate_python_syntax(
             new_content
@@ -246,7 +336,11 @@ class ChangeValidator:
 
         for pattern in self.secret_patterns:
 
-            if re.search(pattern, new_content, re.IGNORECASE):
+            if re.search(
+                pattern,
+                new_content,
+                re.IGNORECASE
+            ):
                 reasons.append(
                     "Possible secret or private key detected."
                 )
