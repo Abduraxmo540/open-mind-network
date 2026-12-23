@@ -1,7 +1,7 @@
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator
-Version 0.4.0
+Version 0.5.0
 """
 
 import ast
@@ -26,7 +26,12 @@ class ChangeValidator:
         self.protected_paths = {
             ".env",
             "requirements.txt",
-            "ai/security.py"
+            "ai/security.py",
+            "open_mind/evolution/evolution_engine.py",
+            "open_mind/evolution/change_validator.py",
+            "open_mind/evolution/rollback.py",
+            "open_mind/evolution/safe_executor.py",
+            "open_mind/evolution/self_repair.py"
         }
 
         self.secret_patterns = [
@@ -126,7 +131,11 @@ class ChangeValidator:
                 "reasons": [str(error)]
             }
 
-        builtin_aliases = {"builtins"}
+        builtin_aliases = {
+            "builtins",
+            "__builtins__"
+        }
+
         forbidden_aliases = set()
 
         for node in ast.walk(tree):
@@ -216,8 +225,6 @@ class ChangeValidator:
                             + attribute.value
                         )
 
-            # Detect __builtins__["eval"] and similar access.
-
             if isinstance(node, ast.Subscript):
 
                 target = node.value
@@ -267,10 +274,7 @@ class ChangeValidator:
                 "reasons": ["Invalid file path."]
             }
 
-        # Normalize Windows separators before checking traversal.
-
         normalized_path = relative_path.replace("\\", "/")
-
         path = Path(normalized_path)
 
         if not path.parts:
@@ -278,6 +282,27 @@ class ChangeValidator:
 
         if path.is_absolute() or ".." in path.parts:
             reasons.append("Unsafe file path.")
+
+        if reasons:
+            return {
+                "valid": False,
+                "reasons": reasons
+            }
+
+        if path.as_posix() in self.protected_paths:
+            return {
+                "valid": False,
+                "reasons": ["Protected file cannot be changed."]
+            }
+
+        if path.parts[0] not in self.allowed_directories:
+            reasons.append("Directory is not allowed.")
+
+        if path.suffix != ".py":
+            reasons.append("Only Python files are allowed.")
+
+        if not self._check_content_size(new_content):
+            reasons.append("File is too large or invalid.")
 
         if reasons:
             return {
@@ -298,18 +323,6 @@ class ChangeValidator:
 
         if not target.is_relative_to(self.project_root):
             reasons.append("Path outside project.")
-
-        if path.parts[0] not in self.allowed_directories:
-            reasons.append("Directory is not allowed.")
-
-        if path.as_posix() in self.protected_paths:
-            reasons.append("Protected file cannot be changed.")
-
-        if target.suffix != ".py":
-            reasons.append("Only Python files are allowed.")
-
-        if not self._check_content_size(new_content):
-            reasons.append("File is too large or invalid.")
 
         if reasons:
             return {
@@ -350,3 +363,4 @@ class ChangeValidator:
             "valid": len(reasons) == 0,
             "reasons": reasons
         }
+
