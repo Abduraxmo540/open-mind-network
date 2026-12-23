@@ -234,6 +234,59 @@ class TestChangeValidator(unittest.TestCase):
         )
         self.assertFalse(result["valid"])
 
+    def test_reject_protected_evolution_engine(self):
+        result = self.validator.validate_change(
+            "open_mind/evolution/evolution_engine.py",
+            "print('Hello')"
+        )
+        self.assertFalse(result["valid"])
 
+    def test_reject_protected_change_validator(self):
+        result = self.validator.validate_change(
+            "open_mind/evolution/change_validator.py",
+            "print('Hello')"
+        )
+        self.assertFalse(result["valid"])
+
+    def test_reject_builtins_attribute_eval(self):
+        result = self.validator.validate_ast_safety(
+            "__builtins__.eval('1 + 1')"
+        )
+        self.assertFalse(result["valid"])
+
+    def test_reject_dynamic_builtins_attribute(self):
+        result = self.validator.validate_ast_safety(
+            "getattr(__builtins__, 'eval')('1 + 1')"
+        )
+        self.assertFalse(result["valid"])
+
+    def test_reject_symlink_outside_project(self):
+        import tempfile
+        from pathlib import Path
+
+        ai_directory = self.project_root / "ai"
+        ai_directory.mkdir(exist_ok=True)
+
+        with tempfile.TemporaryDirectory() as outside_temp:
+            outside_directory = Path(outside_temp)
+            link = ai_directory / "external_link"
+
+            try:
+                link.symlink_to(
+                    outside_directory,
+                    target_is_directory=True
+                )
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks are not supported.")
+
+            try:
+                result = self.validator.validate_change(
+                    "ai/external_link/example.py",
+                    "print('Hello')"
+                )
+                self.assertFalse(result["valid"])
+            finally:
+                link.unlink(missing_ok=True)
+                
 if __name__ == "__main__":
     unittest.main()
