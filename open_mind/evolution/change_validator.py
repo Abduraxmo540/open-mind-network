@@ -1,8 +1,7 @@
-
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator
-Version 0.2.0
+Version 0.3.0
 """
 
 import ast
@@ -57,15 +56,6 @@ class ChangeValidator:
             "__import__"
         }
 
-        self.forbidden_operations = {
-            "system",
-            "popen",
-            "Popen",
-            "spawn",
-            "execv",
-            "execve"
-        }
-
     def validate_python_syntax(self, content):
 
         try:
@@ -95,48 +85,99 @@ class ChangeValidator:
                 "reasons": [str(error)]
             }
 
+        builtin_aliases = {"builtins"}
+        forbidden_aliases = set()
+
         for node in ast.walk(tree):
 
             if isinstance(node, ast.Import):
 
                 for alias in node.names:
+
                     module = alias.name.split(".")[0]
+                    local_name = alias.asname or module
 
                     if module in self.forbidden_modules:
                         reasons.append(
                             "Forbidden import: " + module
                         )
+
+                    if module == "builtins":
+                        builtin_aliases.add(local_name)
 
             elif isinstance(node, ast.ImportFrom):
 
-                if node.module:
-                    module = node.module.split(".")[0]
+                module = node.module or ""
+                root_module = module.split(".")[0]
 
-                    if module in self.forbidden_modules:
+                if root_module in self.forbidden_modules:
+                    reasons.append(
+                        "Forbidden import: " + root_module
+                    )
+
+                if module == "builtins":
+
+                    for alias in node.names:
+
+                        if alias.name in self.forbidden_functions:
+                            forbidden_aliases.add(
+                                alias.asname or alias.name
+                            )
+
+        for node in ast.walk(tree):
+
+            if isinstance(node, ast.Call):
+
+                function = node.func
+
+                if isinstance(function, ast.Name):
+
+                    if function.id in self.forbidden_functions:
                         reasons.append(
-                            "Forbidden import: " + module
+                            "Forbidden function: " + function.id
                         )
 
-            elif isinstance(node, ast.Call):
-
-                if isinstance(node.func, ast.Name):
-
-                    if node.func.id in self.forbidden_functions:
+                    if function.id in forbidden_aliases:
                         reasons.append(
-                            "Forbidden function: " + node.func.id
+                            "Forbidden aliased function: "
+                            + function.id
                         )
 
-                elif isinstance(node.func, ast.Attribute):
+                elif isinstance(function, ast.Attribute):
 
-                    if node.func.attr in self.forbidden_operations:
+                    if (
+                        isinstance(function.value, ast.Name)
+                        and function.value.id in builtin_aliases
+                        and function.attr in self.forbidden_functions
+                    ):
                         reasons.append(
-                            "Forbidden system operation: "
-                            + node.func.attr
+                            "Forbidden builtins function: "
+                            + function.attr
+                        )
+
+                if (
+                    isinstance(function, ast.Name)
+                    and function.id == "getattr"
+                    and len(node.args) >= 2
+                ):
+
+                    target = node.args[0]
+                    attribute = node.args[1]
+
+                    if (
+                        isinstance(target, ast.Name)
+                        and target.id in builtin_aliases
+                        and isinstance(attribute, ast.Constant)
+                        and attribute.value in self.forbidden_functions
+                    ):
+                        reasons.append(
+                            "Forbidden dynamic builtins access: "
+                            + attribute.value
                         )
 
         return {
             "valid": len(reasons) == 0,
-            "reasons": reasons
+            "reasons": sorted(set(reasons))
         }
 
     def validate_change(self, relative_path, new_content):
@@ -149,13 +190,19 @@ class ChangeValidator:
                 "reasons": ["Content must be text."]
             }
 
-        path = Path(relative_path)
+        if not isinstance(relative_path, str):
+            return {
+                "valid": False,
+                "reasons": ["File path must be text."]
+            }
 
-        if path.is_absolute() or ".." in path.parts:
-            reasons.append("Unsafe file path.")
+        path = Path(relative_path)
 
         if not path.parts:
             reasons.append("Empty file path.")
+
+        if path.is_absolute() or ".." in path.parts:
+            reasons.append("Unsafe file path.")
 
         if reasons:
             return {
