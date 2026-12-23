@@ -2,7 +2,7 @@
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator Tests
-Version 0.2.0
+Version 0.3.0
 """
 
 import unittest
@@ -25,6 +25,8 @@ class TestChangeValidator(unittest.TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
+    # BASIC VALIDATION
+
     def test_valid_python_change(self):
         result = self.validator.validate_change(
             "ai/example.py",
@@ -36,6 +38,14 @@ class TestChangeValidator(unittest.TestCase):
     def test_reject_unsafe_path(self):
         result = self.validator.validate_change(
             "../outside.py",
+            "print('Hello')"
+        )
+
+        self.assertFalse(result["valid"])
+
+    def test_reject_absolute_path(self):
+        result = self.validator.validate_change(
+            "/outside/example.py",
             "print('Hello')"
         )
 
@@ -53,6 +63,14 @@ class TestChangeValidator(unittest.TestCase):
         result = self.validator.validate_change(
             "ai/config.txt",
             "test"
+        )
+
+        self.assertFalse(result["valid"])
+
+    def test_reject_disallowed_directory(self):
+        result = self.validator.validate_change(
+            "docs/example.py",
+            "print('Hello')"
         )
 
         self.assertFalse(result["valid"])
@@ -81,6 +99,16 @@ class TestChangeValidator(unittest.TestCase):
 
         self.assertFalse(result["valid"])
 
+    def test_reject_non_text_path(self):
+        result = self.validator.validate_change(
+            None,
+            "print('Hello')"
+        )
+
+        self.assertFalse(result["valid"])
+
+    # PYTHON SYNTAX
+
     def test_valid_python_syntax(self):
         result = self.validator.validate_python_syntax(
             "print('Hello')"
@@ -95,9 +123,23 @@ class TestChangeValidator(unittest.TestCase):
 
         self.assertFalse(result["valid"])
 
+    # AST SAFETY
+
     def test_ast_allows_normal_code(self):
         result = self.validator.validate_ast_safety(
             "message = 'Hello'\nprint(message)"
+        )
+
+        self.assertTrue(result["valid"])
+
+    def test_ast_allows_normal_system_method(self):
+        result = self.validator.validate_ast_safety(
+            "class Example:\n"
+            "    def system(self):\n"
+            "        return 'normal method'\n"
+            "\n"
+            "example = Example()\n"
+            "example.system()"
         )
 
         self.assertTrue(result["valid"])
@@ -130,9 +172,55 @@ class TestChangeValidator(unittest.TestCase):
 
         self.assertFalse(result["valid"])
 
-    def test_ast_rejects_system_call(self):
+    def test_ast_rejects_system_module_alias(self):
         result = self.validator.validate_ast_safety(
-            "import os\nos.system('echo test')"
+            "import os as operating_system"
+        )
+
+        self.assertFalse(result["valid"])
+
+    def test_ast_rejects_from_os_import(self):
+        result = self.validator.validate_ast_safety(
+            "from os import system"
+        )
+
+        self.assertFalse(result["valid"])
+
+    def test_ast_rejects_builtins_eval(self):
+        result = self.validator.validate_ast_safety(
+            "import builtins\n"
+            "builtins.eval('1 + 1')"
+        )
+
+        self.assertFalse(result["valid"])
+
+    def test_ast_rejects_builtins_alias(self):
+        result = self.validator.validate_ast_safety(
+            "import builtins as safe_builtins\n"
+            "safe_builtins.exec('print(1)')"
+        )
+
+        self.assertFalse(result["valid"])
+
+    def test_ast_rejects_aliased_eval(self):
+        result = self.validator.validate_ast_safety(
+            "from builtins import eval as run\n"
+            "run('1 + 1')"
+        )
+
+        self.assertFalse(result["valid"])
+
+    def test_ast_rejects_dynamic_builtins_access(self):
+        result = self.validator.validate_ast_safety(
+            "import builtins\n"
+            "getattr(builtins, 'eval')('1 + 1')"
+        )
+
+        self.assertFalse(result["valid"])
+
+    def test_ast_rejects_invalid_syntax(self):
+        result = self.validator.validate_ast_safety(
+            "def hello("
         )
 
         self.assertFalse(result["valid"])
