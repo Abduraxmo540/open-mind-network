@@ -296,6 +296,15 @@ class TestChangeValidator(unittest.TestCase):
             "runner.eval('1 + 1')"
         )
         self.assertFalse(result["valid"])
+    
+    def test_ast_rejects_chained_getattr_alias(self):
+        result = self.validator.validate_ast_safety(
+            "first = getattr\n"
+            "second = first\n"
+            "third = second\n"
+            "third(__builtins__, 'eval')('1 + 1')"
+        )
+        self.assertFalse(result["valid"])
         
     def test_ast_rejects_aliased_getattr(self):
         result = self.validator.validate_ast_safety(
