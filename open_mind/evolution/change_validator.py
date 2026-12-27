@@ -1,7 +1,7 @@
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator
-Version 0.6.0
+Version 0.7.0
 """
 
 import ast
@@ -97,6 +97,7 @@ class ChangeValidator:
             RecursionError,
             MemoryError
         ) as error:
+
             return {
                 "valid": False,
                 "reason": str(error)
@@ -137,7 +138,11 @@ class ChangeValidator:
 
         forbidden_aliases = set()
 
-        # Track direct imports.
+        dynamic_lookup_aliases = {
+            "getattr"
+        }
+
+        # Inspect imports.
         for node in ast.walk(tree):
 
             if isinstance(node, ast.Import):
@@ -174,11 +179,7 @@ class ChangeValidator:
                                 alias.asname or alias.name
                             )
 
-        # Track aliases of getattr and builtins.
-        dynamic_lookup_aliases = {
-            "getattr"
-        }
-
+        # Discover alias chains.
         changed = True
 
         while changed:
@@ -252,7 +253,45 @@ class ChangeValidator:
                             forbidden_aliases.add(target_name)
                             changed = True
 
-        # Inspect function calls and dynamic attribute access.
+        # Reject reassignment of a known getattr alias.
+        # This is intentionally conservative.
+        for node in ast.walk(tree):
+
+            if isinstance(node, ast.Assign):
+
+                value_is_alias = (
+                    isinstance(node.value, ast.Name)
+                    and node.value.id in dynamic_lookup_aliases
+                )
+
+                for target in node.targets:
+
+                    if (
+                        isinstance(target, ast.Name)
+                        and target.id in dynamic_lookup_aliases
+                        and not value_is_alias
+                    ):
+                        reasons.append(
+                            "Suspicious reassignment of getattr alias: "
+                            + target.id
+                        )
+
+            elif isinstance(node, ast.AnnAssign):
+
+                if (
+                    isinstance(node.target, ast.Name)
+                    and node.target.id in dynamic_lookup_aliases
+                    and not (
+                        isinstance(node.value, ast.Name)
+                        and node.value.id in dynamic_lookup_aliases
+                    )
+                ):
+                    reasons.append(
+                        "Suspicious reassignment of getattr alias: "
+                        + node.target.id
+                    )
+
+        # Inspect function calls and dynamic access.
         for node in ast.walk(tree):
 
             if isinstance(node, ast.Call):
@@ -302,7 +341,7 @@ class ChangeValidator:
                     ):
                         reasons.append(
                             "Forbidden dynamic builtins access: "
-                            + attribute.value
+                            + str(attribute.value)
                         )
 
             if isinstance(node, ast.Subscript):
@@ -318,7 +357,7 @@ class ChangeValidator:
                 ):
                     reasons.append(
                         "Forbidden __builtins__ access: "
-                        + key.value
+                        + str(key.value)
                     )
 
         return {
