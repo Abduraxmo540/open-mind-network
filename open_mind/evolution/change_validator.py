@@ -173,7 +173,35 @@ class ChangeValidator:
                             forbidden_aliases.add(
                                 alias.asname or alias.name
                             )
+        changed = True
 
+        while changed:
+            changed = False
+
+            for node in ast.walk(tree):
+
+                if isinstance(node, ast.Assign):
+                    if (
+                        isinstance(node.value, ast.Name)
+                        and node.value.id in builtin_aliases
+                    ):
+                        for target in node.targets:
+                            if (
+                                isinstance(target, ast.Name)
+                                and target.id not in builtin_aliases
+                            ):
+                                builtin_aliases.add(target.id)
+                                changed = True
+
+                elif isinstance(node, ast.AnnAssign):
+                    if (
+                        isinstance(node.value, ast.Name)
+                        and node.value.id in builtin_aliases
+                        and isinstance(node.target, ast.Name)
+                        and node.target.id not in builtin_aliases
+                    ):
+                        builtin_aliases.add(node.target.id)
+                        changed = True
         for node in ast.walk(tree):
 
             if isinstance(node, ast.Call):
