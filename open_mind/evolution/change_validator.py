@@ -1,7 +1,7 @@
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator
-Version 0.5.0
+Version 0.6.0
 """
 
 import ast
@@ -97,7 +97,6 @@ class ChangeValidator:
             RecursionError,
             MemoryError
         ) as error:
-
             return {
                 "valid": False,
                 "reason": str(error)
@@ -138,6 +137,7 @@ class ChangeValidator:
 
         forbidden_aliases = set()
 
+        # Track direct imports.
         for node in ast.walk(tree):
 
             if isinstance(node, ast.Import):
@@ -173,35 +173,86 @@ class ChangeValidator:
                             forbidden_aliases.add(
                                 alias.asname or alias.name
                             )
+
+        # Track aliases of getattr and builtins.
+        dynamic_lookup_aliases = {
+            "getattr"
+        }
+
         changed = True
 
         while changed:
+
             changed = False
 
             for node in ast.walk(tree):
 
                 if isinstance(node, ast.Assign):
-                    if (
-                        isinstance(node.value, ast.Name)
-                        and node.value.id in builtin_aliases
-                    ):
+
+                    if isinstance(node.value, ast.Name):
+
+                        value_name = node.value.id
+
                         for target in node.targets:
+
+                            if not isinstance(target, ast.Name):
+                                continue
+
+                            target_name = target.id
+
                             if (
-                                isinstance(target, ast.Name)
-                                and target.id not in builtin_aliases
+                                value_name in builtin_aliases
+                                and target_name not in builtin_aliases
                             ):
-                                builtin_aliases.add(target.id)
+                                builtin_aliases.add(target_name)
+                                changed = True
+
+                            if (
+                                value_name in dynamic_lookup_aliases
+                                and target_name not in dynamic_lookup_aliases
+                            ):
+                                dynamic_lookup_aliases.add(target_name)
+                                changed = True
+
+                            if (
+                                value_name in forbidden_aliases
+                                and target_name not in forbidden_aliases
+                            ):
+                                forbidden_aliases.add(target_name)
                                 changed = True
 
                 elif isinstance(node, ast.AnnAssign):
+
                     if (
                         isinstance(node.value, ast.Name)
-                        and node.value.id in builtin_aliases
                         and isinstance(node.target, ast.Name)
-                        and node.target.id not in builtin_aliases
                     ):
-                        builtin_aliases.add(node.target.id)
-                        changed = True
+
+                        value_name = node.value.id
+                        target_name = node.target.id
+
+                        if (
+                            value_name in builtin_aliases
+                            and target_name not in builtin_aliases
+                        ):
+                            builtin_aliases.add(target_name)
+                            changed = True
+
+                        if (
+                            value_name in dynamic_lookup_aliases
+                            and target_name not in dynamic_lookup_aliases
+                        ):
+                            dynamic_lookup_aliases.add(target_name)
+                            changed = True
+
+                        if (
+                            value_name in forbidden_aliases
+                            and target_name not in forbidden_aliases
+                        ):
+                            forbidden_aliases.add(target_name)
+                            changed = True
+
+        # Inspect function calls and dynamic attribute access.
         for node in ast.walk(tree):
 
             if isinstance(node, ast.Call):
@@ -233,9 +284,10 @@ class ChangeValidator:
                             + function.attr
                         )
 
+                # Detect direct and aliased getattr calls.
                 if (
                     isinstance(function, ast.Name)
-                    and function.id == "getattr"
+                    and function.id in dynamic_lookup_aliases
                     and len(node.args) >= 2
                 ):
 
@@ -391,4 +443,3 @@ class ChangeValidator:
             "valid": len(reasons) == 0,
             "reasons": reasons
         }
-
