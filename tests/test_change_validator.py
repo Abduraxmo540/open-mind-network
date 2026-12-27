@@ -287,6 +287,13 @@ class TestChangeValidator(unittest.TestCase):
                 self.assertFalse(result["valid"])
             finally:
                 link.unlink(missing_ok=True)
-                
+        def test_ast_rejects_builtins_assignment_alias(self):
+        result = self.validator.validate_ast_safety(
+            "import builtins as safe_builtins\n"
+            "runner = safe_builtins\n"
+            "runner.eval('1 + 1')"
+        )
+        self.assertFalse(result["valid"])
+        
 if __name__ == "__main__":
     unittest.main()
