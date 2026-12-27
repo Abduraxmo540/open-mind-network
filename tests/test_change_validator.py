@@ -1,7 +1,7 @@
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator Tests
-Version 0.4.0
+Version 0.5.0
 """
 
 import unittest
@@ -234,6 +234,8 @@ class TestChangeValidator(unittest.TestCase):
         )
         self.assertFalse(result["valid"])
 
+    # VERSION 0.5.0 SECURITY TESTS
+
     def test_reject_protected_evolution_engine(self):
         result = self.validator.validate_change(
             "open_mind/evolution/evolution_engine.py",
@@ -261,9 +263,6 @@ class TestChangeValidator(unittest.TestCase):
         self.assertFalse(result["valid"])
 
     def test_reject_symlink_outside_project(self):
-        import tempfile
-        from pathlib import Path
-
         ai_directory = self.project_root / "ai"
         ai_directory.mkdir(exist_ok=True)
 
@@ -287,13 +286,17 @@ class TestChangeValidator(unittest.TestCase):
                 self.assertFalse(result["valid"])
             finally:
                 link.unlink(missing_ok=True)
-        def test_ast_rejects_builtins_assignment_alias(self):
+
+    # VERSION 0.6.0 SECURITY TEST
+
+    def test_ast_rejects_builtins_assignment_alias(self):
         result = self.validator.validate_ast_safety(
             "import builtins as safe_builtins\n"
             "runner = safe_builtins\n"
             "runner.eval('1 + 1')"
         )
         self.assertFalse(result["valid"])
-        
+
+
 if __name__ == "__main__":
     unittest.main()
