@@ -296,7 +296,13 @@ class TestChangeValidator(unittest.TestCase):
             "runner.eval('1 + 1')"
         )
         self.assertFalse(result["valid"])
-
+        
+    def test_ast_rejects_aliased_getattr(self):
+        result = self.validator.validate_ast_safety(
+            "lookup = getattr\n"
+            "lookup(__builtins__, 'eval')('1 + 1')"
+        )
+        self.assertFalse(result["valid"])
 
 if __name__ == "__main__":
     unittest.main()
