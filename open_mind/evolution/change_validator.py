@@ -1,7 +1,7 @@
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator
-Version 0.7.0
+Version 0.8.1
 """
 
 import ast
@@ -142,7 +142,9 @@ class ChangeValidator:
             "getattr"
         }
 
-        # Inspect imports.
+        static_string_values = {}
+
+        # Discover imported aliases.
         for node in ast.walk(tree):
 
             if isinstance(node, ast.Import):
@@ -179,7 +181,8 @@ class ChangeValidator:
                                 alias.asname or alias.name
                             )
 
-        # Discover alias chains.
+        # Discover aliases and static strings.
+        # All sets grow monotonically, so this loop terminates.
         changed = True
 
         while changed:
@@ -188,49 +191,30 @@ class ChangeValidator:
 
             for node in ast.walk(tree):
 
+                targets = []
+                value = None
+
                 if isinstance(node, ast.Assign):
-
-                    if isinstance(node.value, ast.Name):
-
-                        value_name = node.value.id
-
-                        for target in node.targets:
-
-                            if not isinstance(target, ast.Name):
-                                continue
-
-                            target_name = target.id
-
-                            if (
-                                value_name in builtin_aliases
-                                and target_name not in builtin_aliases
-                            ):
-                                builtin_aliases.add(target_name)
-                                changed = True
-
-                            if (
-                                value_name in dynamic_lookup_aliases
-                                and target_name not in dynamic_lookup_aliases
-                            ):
-                                dynamic_lookup_aliases.add(target_name)
-                                changed = True
-
-                            if (
-                                value_name in forbidden_aliases
-                                and target_name not in forbidden_aliases
-                            ):
-                                forbidden_aliases.add(target_name)
-                                changed = True
+                    targets = node.targets
+                    value = node.value
 
                 elif isinstance(node, ast.AnnAssign):
+                    targets = [node.target]
+                    value = node.value
 
-                    if (
-                        isinstance(node.value, ast.Name)
-                        and isinstance(node.target, ast.Name)
-                    ):
+                if value is None:
+                    continue
 
-                        value_name = node.value.id
-                        target_name = node.target.id
+                for target in targets:
+
+                    if not isinstance(target, ast.Name):
+                        continue
+
+                    target_name = target.id
+
+                    if isinstance(value, ast.Name):
+
+                        value_name = value.id
 
                         if (
                             value_name in builtin_aliases
@@ -253,8 +237,39 @@ class ChangeValidator:
                             forbidden_aliases.add(target_name)
                             changed = True
 
-        # Reject reassignment of a known getattr alias.
-        # This is intentionally conservative.
+                        source_values = static_string_values.get(
+                            value_name,
+                            set()
+                        )
+
+                        target_values = static_string_values.setdefault(
+                            target_name,
+                            set()
+                        )
+
+                        old_size = len(target_values)
+                        target_values.update(source_values)
+
+                        if len(target_values) != old_size:
+                            changed = True
+
+                    elif (
+                        isinstance(value, ast.Constant)
+                        and isinstance(value.value, str)
+                    ):
+
+                        target_values = static_string_values.setdefault(
+                            target_name,
+                            set()
+                        )
+
+                        old_size = len(target_values)
+                        target_values.add(value.value)
+
+                        if len(target_values) != old_size:
+                            changed = True
+
+        # Reject suspicious reassignment of getattr aliases.
         for node in ast.walk(tree):
 
             if isinstance(node, ast.Assign):
@@ -333,32 +348,69 @@ class ChangeValidator:
                     target = node.args[0]
                     attribute = node.args[1]
 
+                    attribute_names = set()
+
+                    if (
+                        isinstance(attribute, ast.Constant)
+                        and isinstance(attribute.value, str)
+                    ):
+                        attribute_names.add(attribute.value)
+
+                    elif isinstance(attribute, ast.Name):
+                        attribute_names.update(
+                            static_string_values.get(
+                                attribute.id,
+                                set()
+                            )
+                        )
+
                     if (
                         isinstance(target, ast.Name)
                         and target.id in builtin_aliases
-                        and isinstance(attribute, ast.Constant)
-                        and attribute.value in self.forbidden_functions
                     ):
-                        reasons.append(
-                            "Forbidden dynamic builtins access: "
-                            + str(attribute.value)
-                        )
 
+                        for name in attribute_names:
+
+                            if name in self.forbidden_functions:
+                                reasons.append(
+                                    "Forbidden dynamic builtins access: "
+                                    + name
+                                )
+
+            # Detect builtins dictionary access.
             if isinstance(node, ast.Subscript):
 
                 target = node.value
                 key = node.slice
 
+                key_names = set()
+
+                if (
+                    isinstance(key, ast.Constant)
+                    and isinstance(key.value, str)
+                ):
+                    key_names.add(key.value)
+
+                elif isinstance(key, ast.Name):
+                    key_names.update(
+                        static_string_values.get(
+                            key.id,
+                            set()
+                        )
+                    )
+
                 if (
                     isinstance(target, ast.Name)
-                    and target.id == "__builtins__"
-                    and isinstance(key, ast.Constant)
-                    and key.value in self.forbidden_functions
+                    and target.id in builtin_aliases
                 ):
-                    reasons.append(
-                        "Forbidden __builtins__ access: "
-                        + str(key.value)
-                    )
+
+                    for name in key_names:
+
+                        if name in self.forbidden_functions:
+                            reasons.append(
+                                "Forbidden builtins subscript access: "
+                                + name
+                            )
 
         return {
             "valid": len(reasons) == 0,
