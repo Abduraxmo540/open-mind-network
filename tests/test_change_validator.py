@@ -1,7 +1,7 @@
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator Tests
-Version 0.5.0
+Version 0.8.1
 """
 
 import unittest
@@ -320,6 +320,22 @@ class TestChangeValidator(unittest.TestCase):
             "lookup(__builtins__, 'eval')('1 + 1')"
         )
         self.assertFalse(result["valid"])
+        
+    # VERSION 0.8.1 SECURITY TESTS
 
+    def test_ast_rejects_dynamic_getattr_name(self):
+        result = self.validator.validate_ast_safety(
+            "name = 'eval'\n"
+            "getattr(__builtins__, name)('1 + 1')"
+        )
+        self.assertFalse(result["valid"])
+
+    def test_ast_rejects_dynamic_builtins_subscript(self):
+        result = self.validator.validate_ast_safety(
+            "name = 'eval'\n"
+            "__builtins__[name]('1 + 1')"
+        )
+        self.assertFalse(result["valid"])
+        
 if __name__ == "__main__":
     unittest.main()
