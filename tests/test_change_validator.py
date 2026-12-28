@@ -1,7 +1,7 @@
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator Tests
-Version 0.8.1
+Version 0.9.0
 """
 
 import unittest
@@ -334,6 +334,14 @@ class TestChangeValidator(unittest.TestCase):
         result = self.validator.validate_ast_safety(
             "name = 'eval'\n"
             "__builtins__[name]('1 + 1')"
+        )
+        self.assertFalse(result["valid"])
+        
+    # VERSION 0.9.0 SECURITY TEST
+
+    def test_ast_rejects_builtins_dict_attribute_subscript(self):
+        result = self.validator.validate_ast_safety(
+            "__builtins__.__dict__['eval']('1 + 1')"
         )
         self.assertFalse(result["valid"])
         
