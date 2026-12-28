@@ -1,7 +1,7 @@
 """
 OPEN MIND SELF-EVOLUTION ENGINE
 Change Validator
-Version 0.8.1
+Version 0.9.0
 """
 
 import ast
@@ -182,7 +182,7 @@ class ChangeValidator:
                             )
 
         # Discover aliases and static strings.
-        # All sets grow monotonically, so this loop terminates.
+        # Sets grow monotonically, so this loop terminates.
         changed = True
 
         while changed:
@@ -399,16 +399,29 @@ class ChangeValidator:
                         )
                     )
 
-                if (
+                # Direct builtins[name] access.
+                is_builtin_dictionary = (
                     isinstance(target, ast.Name)
                     and target.id in builtin_aliases
+                )
+
+                # NEW 0.9.0:
+                # Detect builtins.__dict__[name].
+                if (
+                    isinstance(target, ast.Attribute)
+                    and target.attr == "__dict__"
+                    and isinstance(target.value, ast.Name)
+                    and target.value.id in builtin_aliases
                 ):
+                    is_builtin_dictionary = True
+
+                if is_builtin_dictionary:
 
                     for name in key_names:
 
                         if name in self.forbidden_functions:
                             reasons.append(
-                                "Forbidden builtins subscript access: "
+                                "Forbidden builtins dictionary access: "
                                 + name
                             )
 
